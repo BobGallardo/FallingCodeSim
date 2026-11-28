@@ -33,7 +33,7 @@ void printHelp() {
               << "Options:\n"
               << "  --width [value]                 Set the width of the LED matrix (default: 64)\n"
               << "  --height [value]                Set the height of the LED matrix (default: 64)\n"
-              << "  --chained-matrix [value]        Set the number of chained matrix panels (default: 2)\n"
+              << "  --chained-matrix [value]        Set the number of chained matrix panels (default: 1)\n"
               << "  --max-chars [value]             Set the maximum number of characters (1-1000, default: 100)\n"
               << "  --speed [value]                 Set the base speed for falling characters (1-100, default: 3)\n"
               << "  --speed-variance [value]        Set the speed variance (0-100, default: 25)\n"

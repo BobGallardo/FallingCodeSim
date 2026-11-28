@@ -12,7 +12,7 @@ Options:
 
     --width [value]                 Set the width of the LED matrix (default: 64)
     --height [value]                Set the height of the LED matrix (default: 64)
-    --chained-matrix [value]        Set the number of chained matrix panels (default: 2)
+    --chained-matrix [value]        Set the number of chained matrix panels (default: 1)
     --max-chars [value]             Set the maximum number of characters (1-1000, default: 100)
     --speed [value]                 Set the base speed for falling characters (1-100, default: 3)
     --speed-variance [value]        Set the speed variance (0-100, default: 25)
