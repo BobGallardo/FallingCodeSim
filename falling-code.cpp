@@ -84,8 +84,13 @@ void initCharacters() {
     for (auto &character : characters) {
         character.x = rand() % canvasWidth;
         character.y = -(rand() % canvasHeight);
-        float tailVariance = 1.0f + (rand() % (2 * tailLengthVariance + 1) - tailLengthVariance) / 100.0f;
-        character.tailLength = static_cast<int>(tailLength * tailVariance);
+        // Apply tail length variance based on tailLengthEffect
+        character.tailLength = tailLength;
+        if (rand() % 100 < tailLengthEffect) {
+            float tailVariance = 1.0f + (rand() % (2 * tailLengthVariance + 1) - tailLengthVariance) / 100.0f;
+            character.tailLength = static_cast<int>(tailLength * tailVariance);
+        }
+        if (character.tailLength < 1) character.tailLength = 1; // a zero-length trail would divide by zero when drawn
 
         // Apply speed variance based on fallSpeedEffect
         if (rand() % 100 < fallSpeedEffect) {
