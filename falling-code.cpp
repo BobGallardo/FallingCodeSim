@@ -10,6 +10,9 @@
 int matrixWidth = 64;                          // Width of one LED matrix panel
 int matrixHeight = 64;                         // Height of one LED matrix panel
 int chainedMatrix = 1;                         // Number of chained matrix panels
+int parallelChains = 1;                        // Number of parallel chains (1-3)
+int canvasWidth = 0;                           // Full display width, read from the library after setup
+int canvasHeight = 0;                          // Full display height, read from the library after setup
 int maxCharacters = 100;                       // Maximum number of characters to display
 float fallSpeed = 3;                           // Base speed for falling characters (min: 1, max: 100)
 int fallSpeedVariance = 25;                    // Speed variance (min: 0, max: 100)
@@ -31,9 +34,10 @@ void printHelp() {
               << "Usage (run with sudo for necessary privileges):\n"
               << "  sudo ./falling-code [options]\n"
               << "Options:\n"
-              << "  --width [value]                 Set the width of the LED matrix (default: 64)\n"
-              << "  --height [value]                Set the height of the LED matrix (default: 64)\n"
+              << "  --width [value]                 Set the width of one LED panel (default: 64)\n"
+              << "  --height [value]                Set the height of one LED panel (default: 64)\n"
               << "  --chained-matrix [value]        Set the number of chained matrix panels (default: 1)\n"
+              << "  --parallel [value]              Set the number of parallel chains (1-3, default: 1)\n"
               << "  --max-chars [value]             Set the maximum number of characters (1-1000, default: 100)\n"
               << "  --speed [value]                 Set the base speed for falling characters (1-100, default: 3)\n"
               << "  --speed-variance [value]        Set the speed variance (0-100, default: 25)\n"
@@ -42,10 +46,13 @@ void printHelp() {
               << "  --tail-length-variance [value]  Set the tail length variance as a percentage (0-100, default: 25)\n"
               << "  --tail-length-effect [value]    Set the percentage of characters affected by tail length variance (0-100, default: 100)\n"
               << "  --help                          Display this help and exit\n"
+              << "Panel layout:\n"
+              << "  Any --led-* option is passed to the rpi-rgb-led-matrix library. Use\n"
+              << "  --led-pixel-mapper to arrange panels, e.g. \"U-mapper\" or \"Rotate:90\".\n"
               << "Examples:\n"
               << "  sudo ./falling-code --speed 20 --tail-length 15 --speed-variance 30\n"
               << "  sudo ./falling-code --max-chars 100 --speed-effect 50 --tail-length-effect 75\n"
-              << "  sudo ./falling-code --width 128 --height 64 --chained-matrix 1 --max-chars 100 --speed 3 --speed-variance 25 --speed-effect 100 --tail-length 25 --tail-length-variance 25 --tail-length-effect 100\n";
+              << "  sudo ./falling-code --width 64 --height 64 --chained-matrix 2 --max-chars 100 --speed 3 --speed-variance 25 --speed-effect 100 --tail-length 25 --tail-length-variance 25 --tail-length-effect 100\n";
 }
 
 // Function to parse command-line arguments
@@ -64,6 +71,8 @@ void parseArguments(int argc, char **argv) {
         else if (strcmp(argv[i], "--speed-variance") == 0 && i + 1 < argc) fallSpeedVariance = atoi(argv[++i]);
         else if (strcmp(argv[i], "--speed-effect") == 0 && i + 1 < argc) fallSpeedEffect = atoi(argv[++i]);
         else if (strcmp(argv[i], "--chained-matrix") == 0 && i + 1 < argc) chainedMatrix = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--parallel") == 0 && i + 1 < argc) parallelChains = atoi(argv[++i]);
+        else if (strncmp(argv[i], "--led-", 6) == 0) continue; // Handled by the LED library
         else std::cerr << "Unknown option or missing value for: " << argv[i] << std::endl;
     }
 }
@@ -73,8 +82,8 @@ void initCharacters() {
     srand(time(NULL)); // Seed for random number generation
     characters.resize(maxCharacters);
     for (auto &character : characters) {
-        character.x = rand() % matrixWidth;
-        character.y = -(rand() % matrixHeight);
+        character.x = rand() % canvasWidth;
+        character.y = -(rand() % canvasHeight);
         float tailVariance = 1.0f + (rand() % (2 * tailLengthVariance + 1) - tailLengthVariance) / 100.0f;
         character.tailLength = static_cast<int>(tailLength * tailVariance);
 
@@ -92,14 +101,14 @@ void initCharacters() {
 void updateAndDrawCharacters(struct LedCanvas *offscreen_canvas) {
     for (auto &character : characters) {
         character.y += character.fallSpeed;
-        if (character.y - character.tailLength > matrixHeight) {
+        if (character.y - character.tailLength > canvasHeight) {
             character.y = -character.tailLength;
-            character.x = rand() % matrixWidth;
+            character.x = rand() % canvasWidth;
         }
 
         for (int j = 0; j < character.tailLength; ++j) {
             int tailY = character.y - j;
-            if (tailY < 0 || tailY >= matrixHeight) continue;
+            if (tailY < 0 || tailY >= canvasHeight) continue;
             int intensity = (255 * (character.tailLength - j)) / character.tailLength;
             led_canvas_set_pixel(offscreen_canvas, character.x, tailY, 0, intensity, 0);
         }
@@ -112,11 +121,13 @@ int main(int argc, char **argv) {
     struct RGBLedMatrix *matrix;
     struct LedCanvas *offscreen_canvas;
     memset(&options, 0, sizeof(options));
+
+    parseArguments(argc, argv); // Parse command-line arguments first so they reach the library
+
     options.rows = matrixHeight;
     options.cols = matrixWidth;
-    options.chain_length = chainedMatrix; // Use the chainedMatrix variable for matrix setup
-
-    parseArguments(argc, argv); // Parse command-line arguments
+    options.chain_length = chainedMatrix;
+    options.parallel = parallelChains;
 
     matrix = led_matrix_create_from_options(&options, &argc, &argv);
     if (matrix == NULL) {
@@ -125,6 +136,8 @@ int main(int argc, char **argv) {
     }
 
     offscreen_canvas = led_matrix_create_offscreen_canvas(matrix);
+    // Size of the whole display after chaining, parallel chains and pixel mappers (e.g. rotation)
+    led_canvas_get_size(offscreen_canvas, &canvasWidth, &canvasHeight);
     initCharacters(); // Initialize characters
 
     while (true) {

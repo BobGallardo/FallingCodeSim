@@ -10,9 +10,10 @@ Usage (run with sudo for necessary privileges):
 
 Options:
 
-    --width [value]                 Set the width of the LED matrix (default: 64)
-    --height [value]                Set the height of the LED matrix (default: 64)
+    --width [value]                 Set the width of one LED panel (default: 64)
+    --height [value]                Set the height of one LED panel (default: 64)
     --chained-matrix [value]        Set the number of chained matrix panels (default: 1)
+    --parallel [value]              Set the number of parallel chains (1-3, default: 1)
     --max-chars [value]             Set the maximum number of characters (1-1000, default: 100)
     --speed [value]                 Set the base speed for falling characters (1-100, default: 3)
     --speed-variance [value]        Set the speed variance (0-100, default: 25)
@@ -22,11 +23,16 @@ Options:
     --tail-length-effect [value]    Set the percentage of characters affected by tail length variance (0-100, default: 100)
     --help                          Display this help and exit
 
+Panel layout:
+
+The animation fills the whole display, however many panels you use. `--width` and `--height` describe one panel, `--chained-matrix` and `--parallel` say how many there are, and any `--led-*` option is passed straight to the [rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix#changing-parameters-via-command-line-flags) library. Use `--led-pixel-mapper` to arrange panels, for example `--led-pixel-mapper="U-mapper"` to stack a chain or `--led-pixel-mapper="Rotate:90"` to turn the display.
+
 Examples:
 
     sudo ./falling-code --speed 20 --tail-length 15 --speed-variance 30
     sudo ./falling-code --max-chars 100 --speed-effect 50 --tail-length-effect 75
-    sudo ./falling-code --width 128 --height 64 --chained-matrix 1 --max-chars 100 --speed 3 --speed-variance 25 --speed-effect 100 --tail-length 25 --tail-length-variance 25 --tail-length-effect 100
+    sudo ./falling-code --chained-matrix 4 --led-pixel-mapper="U-mapper"
+    sudo ./falling-code --width 64 --height 64 --chained-matrix 2 --max-chars 100 --speed 3 --speed-variance 25 --speed-effect 100 --tail-length 25 --tail-length-variance 25 --tail-length-effect 100
 
 Prerequisites:
 
