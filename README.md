@@ -41,3 +41,26 @@ Prerequisites:
 * HUB75 type RGB matrices [Example devices](https://www.aliexpress.com/item/3256805021298783.html)
 
 Includes: [led-matrix-c.h](https://github.com/hzeller/rpi-rgb-led-matrix)
+
+## Build and run at boot
+
+These steps assume the [rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix) library is built in `~/rpi-rgb-led-matrix` (for example with Adafruit's RGB Matrix Bonnet installer).
+
+Build:
+
+    g++ -O3 -Iinclude falling-code.cpp -o falling-code -L$HOME/rpi-rgb-led-matrix/lib -lrgbmatrix -lrt -lm -lpthread
+
+Install the program and the included systemd service, then start it now and at every boot:
+
+    sudo install -m 755 falling-code /usr/local/bin/falling-code
+    sudo cp falling-code.service /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now falling-code.service
+
+The included `falling-code.service` is set up for two 64x64 panels side by side (`--chained-matrix 2`). Edit its `ExecStart` line to match your panels and settings, then run `sudo systemctl daemon-reload && sudo systemctl restart falling-code.service`.
+
+To update after changing the code, rebuild, then:
+
+    sudo systemctl stop falling-code.service
+    sudo install -m 755 falling-code /usr/local/bin/falling-code
+    sudo systemctl start falling-code.service
