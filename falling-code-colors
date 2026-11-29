@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Sets the display colors in the installed systemd service, then restarts it.
+#
+#   sudo falling-code-colors --rain-color ff0000     # change just the rain color
+#   sudo falling-code-colors --reset --rain-color ff0000   # the same; --reset clears the old one first
+#   sudo falling-code-colors --reset                 # back to the built-in colors
+#   falling-code-colors --show                       # print the color options in use
+#
+# The preview page's "Show command-line options" button gives the exact command for the
+# colors you picked (it always starts with --reset, so the result matches the page). Only the color options on the ExecStart line are changed; everything
+# else in the service file is left alone. A copy of the old file is kept next to it.
+#
+# FallingCodeSim and the flight tracker install the same script with different settings:
+# only the two lines below differ.
+SERVICE=falling-code.service
+COLOR_FLAGS=(--rain-color)
+
+set -euo pipefail
+NAME=$(basename "$0")
+UNIT=/etc/systemd/system/$SERVICE
+
+usage() {
+    echo "Usage: sudo $NAME [color options] | --reset | --show"
+    echo "Color options (6 hex digits, RRGGBB):"
+    for f in "${COLOR_FLAGS[@]}"; do echo "  $f [hex]"; done
+    echo "  --reset   remove all color options first (alone: back to the built-in colors)"
+    echo "  --show    print the color options in use"
+}
+
+die() { echo "$NAME: $*" >&2; exit 1; }
+
+is_color_flag() {
+    local f
+    for f in "${COLOR_FLAGS[@]}"; do [[ "$1" == "$f" ]] && return 0; done
+    return 1
+}
+
+[[ -f "$UNIT" ]] || die "$UNIT not found. Install the service first."
+exec_line=$(grep -m1 '^ExecStart=' "$UNIT") || die "no ExecStart line in $UNIT"
+[[ "$exec_line" == *\\ ]] && die "the ExecStart line in $UNIT continues onto the next line; edit it by hand"
+
+# The color options currently on the ExecStart line.
+current_colors() {
+    local f out=""
+    for f in "${COLOR_FLAGS[@]}"; do
+        local v
+        v=$(grep -oE -- "(^|[[:space:]])$f[[:space:]=]+[^[:space:]]+" <<<"$exec_line" | tail -1 | sed -E "s/.*$f[[:space:]=]+//") || true
+        [[ -n "$v" ]] && out+="$f $v "
+    done
+    echo "${out% }"
+}
+
+if [[ $# -eq 0 ]]; then usage; exit 1; fi
+
+reset=false
+new_opts=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        --show)
+            c=$(current_colors)
+            echo "${c:-(no color options: the built-in colors are in use)}"
+            exit 0 ;;
+        --reset) reset=true; shift ;;
+        *)
+            is_color_flag "$1" || { usage >&2; die "unknown option: $1"; }
+            [[ $# -ge 2 ]] || die "$1 needs a color, like 00ff00"
+            value=${2#\#}
+            [[ "$value" =~ ^[0-9a-fA-F]{6}$ ]] || die "$1 needs 6 hex digits like 00ff00; got \"$2\""
+            new_opts+=("$1" "${value,,}")
+            shift 2 ;;
+    esac
+done
+
+[[ $EUID -eq 0 ]] || die "changing $UNIT needs root; run it with sudo"
+
+# Remove the colors being set (or all of them with --reset), then add the new ones at the end.
+line=$exec_line
+for f in "${COLOR_FLAGS[@]}"; do
+    remove=$reset
+    for ((i = 0; i < ${#new_opts[@]}; i += 2)); do [[ "${new_opts[i]}" == "$f" ]] && remove=true; done
+    $remove && line=$(sed -E -- "s/[[:space:]]+$f[[:space:]=]+[^[:space:]]+//g" <<<"$line")
+done
+for ((i = 0; i < ${#new_opts[@]}; i += 2)); do
+    line+=" ${new_opts[i]} ${new_opts[i + 1]}"
+done
+
+if [[ "$line" == "$exec_line" ]]; then
+    echo "Nothing to change. Colors in use: $(current_colors)"
+    exit 0
+fi
+
+cp -p "$UNIT" "$UNIT.colors-bak"
+tmp=$(mktemp "$UNIT.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+# Replace the first ExecStart line only; the line is passed through the environment so
+# no character in it is treated specially.
+NEW_LINE="$line" awk '!done && /^ExecStart=/ { print ENVIRON["NEW_LINE"]; done = 1; next } { print }' "$UNIT" >"$tmp"
+chmod --reference="$UNIT" "$tmp"
+mv "$tmp" "$UNIT"
+trap - EXIT
+
+exec_line=$line
+c=$(current_colors)
+echo "Colors set: ${c:-(built-in colors)}"
+echo "Old service file saved as $UNIT.colors-bak"
+
+systemctl daemon-reload
+if systemctl is-active --quiet "$SERVICE"; then
+    systemctl restart "$SERVICE"
+    echo "Restarted $SERVICE; the panels show the new colors."
+else
+    echo "$SERVICE isn't running, so the colors take effect the next time it starts."
+fi

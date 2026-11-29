@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/falling-code --chained-matrix 2 --max-chars 150 --speed 3 --speed-variance 50 --speed-effect 100 --tail-length 25 --tail-length-variance 80 --tail-length-effect 100
+ExecStart=/usr/local/bin/falling-code --web-port 8080 --chained-matrix 2 --max-chars 150 --speed 3 --speed-variance 50 --speed-effect 100 --tail-length 25 --tail-length-variance 80 --tail-length-effect 100
 User=root
 WorkingDirectory=/usr/local/bin
 Restart=always
